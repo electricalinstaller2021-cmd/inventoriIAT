@@ -538,7 +538,7 @@
     <!-- Tambah/Edit Modal -->
     <div id="addModal" class="fixed inset-0 z-[80] hidden">
         <div class="absolute inset-0 bg-slate-900/60 backdrop-blur-sm" onclick="closeModal()"></div>
-        <div id="addModalContent" class="absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 w-full max-w-2xl bg-white rounded-2xl shadow-2xl flex flex-col max-h-[90vh] transition-all duration-200">
+        <div id="addModalContent" class="absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 w-full max-w-4xl bg-white rounded-2xl shadow-2xl flex flex-col max-h-[92vh] transition-all duration-200">
             <div class="px-6 py-4 border-b border-slate-200 flex justify-between items-center shrink-0 bg-slate-50 rounded-t-2xl">
                 <h3 class="text-lg font-bold text-slate-800 flex items-center gap-2" id="modalTitle">
                     <i class="fa-solid fa-square-plus text-blue-600" id="modalTitleIcon"></i> <span id="modalTitleText">Tambah Item Baru</span>
@@ -550,6 +550,10 @@
             </div>
             
             <div class="p-6 overflow-y-auto flex-1">
+                <div id="multiItemEntry" class="hidden space-y-4">
+                    <div class="flex flex-wrap justify-between items-center gap-2"><p class="text-sm text-slate-600">Input beberapa sparepart sekaligus. Lengkapi kartu item di bawah; data disimpan dalam satu proses.</p><button type="button" onclick="addMultiItemRow()" class="bg-blue-50 border border-blue-200 text-blue-700 px-3 py-2 rounded-lg text-sm font-bold"><i class="fa-solid fa-plus mr-1"></i>Tambah Baris Item</button></div>
+                    <div id="multiItemRows" class="space-y-4"></div>
+                </div>
                 <form id="addItemForm" class="space-y-5">
                     <input type="hidden" id="editingItemId" value="">
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-5">
@@ -1303,6 +1307,7 @@
             document.getElementById('modalTitleIcon').className = "fa-solid fa-pencil text-blue-600";
             document.getElementById('btnSaveModal').innerText = "Update Data";
             document.getElementById('editingItemId').value = id;
+            document.getElementById('multiItemEntry').classList.add('hidden'); document.getElementById('addItemForm').classList.remove('hidden');
             document.getElementById('inputKode').value = item.kode;
             document.getElementById('inputMaker').value = item.maker;
             document.getElementById('inputTipe').value = item.tipe;
@@ -1339,66 +1344,66 @@
         document.addEventListener('DOMContentLoaded',()=>{const j=document.getElementById('inputJenis');if(j){j.addEventListener('input',autoKode);j.addEventListener('change',autoKode);}});
 
         function openModal() {
-            document.getElementById('modalTitleText').innerText = "Tambah Item Baru";
+            document.getElementById('modalTitleText').innerText = "Tambah Item Baru (Multi-item)";
             document.getElementById('modalTitleIcon').className = "fa-solid fa-square-plus text-blue-600";
-            document.getElementById('btnSaveModal').innerText = "Simpan Data";
+            document.getElementById('btnSaveModal').innerText = "Simpan Semua Item";
             document.getElementById('editingItemId').value = "";
-            document.getElementById('stokAwalContainer').classList.remove('hidden'); document.getElementById('inputStok').setAttribute('required', 'true');
+            document.getElementById('addItemForm').classList.add('hidden');
+            document.getElementById('multiItemEntry').classList.remove('hidden');
             document.getElementById('mesinContainer').classList.remove('hidden'); document.getElementById('editNoticeContainer').classList.add('hidden');
-            document.getElementById('addItemForm').reset();
-            document.getElementById('inputKebutuhanArea').value = 'Gudang Umum';
-            handleKebutuhanAreaChange();
-            autoKode(); document.getElementById('addModal').classList.remove('hidden');
+            document.getElementById('multiItemRows').innerHTML = '';
+            addMultiItemRow();
+            document.getElementById('addModal').classList.remove('hidden');
         }
-
+        function addMultiItemRow(){
+            const rows=document.getElementById('multiItemRows'); if(!rows)return;
+            const n=rows.children.length+1; const id='multi_'+Date.now()+'_'+Math.random().toString(36).slice(2,7);
+            const html=`<div class="multi-entry-card bg-white border border-slate-200 rounded-xl p-3 sm:p-4 shadow-sm" data-entry="${id}">
+              <div class="flex justify-between items-center mb-3 border-b border-slate-100 pb-2"><div class="flex items-center gap-2"><span class="flex items-center justify-center w-7 h-7 rounded-lg bg-blue-100 text-blue-700 text-sm font-black">${n}</span><h4 class="font-bold text-slate-800">Item baru</h4></div><button type="button" onclick="removeMultiItemRow(this)" class="text-red-500 hover:bg-red-50 px-3 py-1.5 rounded-lg text-sm font-semibold" title="Hapus baris"><i class="fa-solid fa-trash mr-1"></i>Hapus</button></div>
+              <div class="grid grid-cols-1 md:grid-cols-12 gap-2.5">
+                <div class="md:col-span-3"><label class="block text-xs font-semibold text-slate-600 mb-1">Maker / Merk *</label><input data-field="maker" required class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm focus:border-blue-500 focus:ring-2 focus:ring-blue-100 outline-none" placeholder="Schneider"></div>
+                <div class="md:col-span-5"><label class="block text-xs font-semibold text-slate-600 mb-1">Tipe / Nama Barang *</label><input data-field="tipe" required class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm focus:border-blue-500 focus:ring-2 focus:ring-blue-100 outline-none" placeholder="MCB 3 Phase 10A"></div>
+                <div class="md:col-span-4"><label class="block text-xs font-semibold text-slate-600 mb-1">Jenis Barang *</label><input data-field="jenis" required list="jenisList" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm focus:border-blue-500 focus:ring-2 focus:ring-blue-100 outline-none" placeholder="Jenis / fungsi"></div>
+                <div class="md:col-span-2"><label class="block text-xs font-semibold text-slate-600 mb-1">Stok Awal *</label><input data-field="stok" required type="number" min="0" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm focus:border-blue-500 focus:ring-2 focus:ring-blue-100 outline-none" placeholder="0"></div>
+                <div class="md:col-span-2"><label class="block text-xs font-semibold text-slate-600 mb-1">Min. Stok *</label><input data-field="minStok" required type="number" min="1" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm focus:border-blue-500 focus:ring-2 focus:ring-blue-100 outline-none" placeholder="1"></div>
+                <div class="md:col-span-3"><label class="block text-xs font-semibold text-slate-600 mb-1">Tanggal Datang</label><input data-field="tanggal" type="date" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm focus:border-blue-500 focus:ring-2 focus:ring-blue-100 outline-none"></div>
+                <div class="md:col-span-2"><label class="block text-xs font-semibold text-slate-600 mb-1">Letak Barang</label><input data-field="rak" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm uppercase focus:border-blue-500 focus:ring-2 focus:ring-blue-100 outline-none" placeholder="Rak"></div>
+                <div class="md:col-span-3"><label class="block text-xs font-semibold text-slate-600 mb-1">Area *</label><select data-field="area" onchange="multiAreaChanged(this)" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm focus:border-blue-500 focus:ring-2 focus:ring-blue-100 outline-none"><option>Gudang Umum</option><option>Mesin</option><option>Others</option></select></div>
+                <div data-field="machineWrap" class="hidden md:col-span-12"><label class="block text-xs font-semibold text-slate-600 mb-1">Nama Mesin *</label><input data-field="machine" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm focus:border-blue-500 focus:ring-2 focus:ring-blue-100 outline-none" placeholder="Masukkan nama mesin"></div>
+              </div></div>`;
+            rows.insertAdjacentHTML('beforeend',html);
+            const card=rows.lastElementChild; card.querySelector('[data-field="area"]').value='Gudang Umum';
+            card.querySelector('[data-field="maker"]').focus();
+        }
+        function multiAreaChanged(sel){const card=sel.closest('.multi-entry-card');const wrap=card.querySelector('[data-field="machineWrap"]');const inp=card.querySelector('[data-field="machine"]');const need=sel.value==='Mesin';wrap.classList.toggle('hidden',!need);inp.required=need;if(!need)inp.value='';}
+        function removeMultiItemRow(btn){const rows=document.getElementById('multiItemRows');if(rows.children.length<=1)return;btn.closest('.multi-entry-card').remove();Array.from(rows.children).forEach((c,i)=>c.querySelector('h4').textContent='Item #'+(i+1));}
         function closeModal() {
             document.getElementById('addModal').classList.add('hidden');
             document.getElementById('addModalContent').classList.remove('modal-fullscreen-mode');
             document.getElementById('addModalFsIcon').classList.remove('fa-compress'); document.getElementById('addModalFsIcon').classList.add('fa-expand');
         }
-
         function saveNewItem() {
+            if(!document.getElementById('editingItemId').value){ saveMultiItems(); return; }
             const form = document.getElementById('addItemForm');
             if(!form.checkValidity()) { form.reportValidity(); return; }
-
             const editId = document.getElementById('editingItemId').value;
-            if(!editId) autoKode();
-            const kode = document.getElementById('inputKode').value.toUpperCase();
-            const maker = document.getElementById('inputMaker').value;
-            const tipe = document.getElementById('inputTipe').value;
-            const jenis = document.getElementById('inputJenis').value;
-            const minStok = parseInt(document.getElementById('inputMinStok').value);
-            const rak = document.getElementById('inputRak').value.toUpperCase();
-            const tanggalDatang = document.getElementById('inputTanggalDatang').value || new Date().toISOString().slice(0,10);
-
-            if (editId) {
-                const itemIndex = items.findIndex(i => i.id == editId);
-                if(itemIndex > -1) {
-                    items[itemIndex].kode = kode; items[itemIndex].maker = maker; items[itemIndex].tipe = tipe;
-                    items[itemIndex].jenis = jenis; items[itemIndex].minStok = minStok; items[itemIndex].rak = rak;
-                    items[itemIndex].tanggalDatang = tanggalDatang;
-                    const kategoriArea = document.getElementById('inputKebutuhanArea').value;
-                    const namaMesin = document.getElementById('inputNamaMesin').value.trim();
-                    const stokTersimpan = getTotalStock(items[itemIndex]);
-                    const lokasiBaru = kategoriArea === 'Mesin' ? namaMesin : kategoriArea;
-                    items[itemIndex].kebutuhanArea = kategoriArea;
-                    items[itemIndex].namaMesin = kategoriArea === 'Mesin' ? namaMesin : '';
-                    items[itemIndex].mesinArea = [lokasiBaru];
-                    items[itemIndex].machineStocks = { [lokasiBaru]: stokTersimpan };
-                }
-            } else {
-                const stok = parseInt(document.getElementById('inputStok').value);
-                const kategoriArea = document.getElementById('inputKebutuhanArea').value;
-                const namaMesin = document.getElementById('inputNamaMesin').value.trim();
-                let mesinArray = []; let mStocks = {};
-                const lokasiStok = kategoriArea === 'Mesin' ? namaMesin : kategoriArea;
-                mesinArray = [lokasiStok]; mStocks[lokasiStok] = stok;
-
-                const newItem = { id: Date.now(), kode, maker, tipe, jenis, kebutuhanArea: kategoriArea, namaMesin: kategoriArea === 'Mesin' ? namaMesin : '', mesinArea: mesinArray, rak, minStok, tanggalDatang, machineStocks: mStocks };
-                items.unshift(newItem); 
-                addToHistory('in', newItem, stok, mesinArray[0] || "Gudang Umum", "Admin Sistem", "Stok Awal Sistem");
-            }
-            closeModal(); triggerUIUpdate();
+            const kode = document.getElementById('inputKode').value.toUpperCase(), maker=document.getElementById('inputMaker').value, tipe=document.getElementById('inputTipe').value, jenis=document.getElementById('inputJenis').value, minStok=parseInt(document.getElementById('inputMinStok').value), rak=document.getElementById('inputRak').value.toUpperCase(), tanggalDatang=document.getElementById('inputTanggalDatang').value||new Date().toISOString().slice(0,10);
+            const itemIndex=items.findIndex(i=>i.id==editId);
+            if(itemIndex>-1){items[itemIndex].kode=kode;items[itemIndex].maker=maker;items[itemIndex].tipe=tipe;items[itemIndex].jenis=jenis;items[itemIndex].minStok=minStok;items[itemIndex].rak=rak;items[itemIndex].tanggalDatang=tanggalDatang;
+              const kategoriArea=document.getElementById('inputKebutuhanArea').value,namaMesin=document.getElementById('inputNamaMesin').value.trim(),stokTersimpan=getTotalStock(items[itemIndex]),lokasiBaru=kategoriArea==='Mesin'?namaMesin:kategoriArea;
+              items[itemIndex].kebutuhanArea=kategoriArea;items[itemIndex].namaMesin=kategoriArea==='Mesin'?namaMesin:'';items[itemIndex].mesinArea=[lokasiBaru];items[itemIndex].machineStocks={[lokasiBaru]:stokTersimpan};}
+            closeModal();triggerUIUpdate();
+        }
+        function saveMultiItems(){
+            const cards=Array.from(document.querySelectorAll('#multiItemRows .multi-entry-card'));
+            if(!cards.length){showCustomAlert('Tambahkan minimal satu item.');return;}
+            for(const c of cards){for(const f of c.querySelectorAll('[required]')){if(!f.value.trim()){f.reportValidity();return;}}}
+            const added=[];
+            cards.forEach(c=>{const get=f=>c.querySelector(`[data-field="${f}"]`).value;const maker=get('maker').trim(),tipe=get('tipe').trim(),jenis=get('jenis').trim(),stok=parseInt(get('stok'),10),minStok=parseInt(get('minStok'),10),rak=get('rak').trim().toUpperCase(),tanggal=get('tanggal')||new Date().toISOString().slice(0,10),area=get('area'),machine=area==='Mesin'?get('machine').trim():'';
+              const lokasi=area==='Mesin'?machine:area;const kode=generateKode(jenis);const id=Date.now()+Math.floor(Math.random()*100000);
+              const item={id,kode,maker,tipe,jenis,kebutuhanArea:area,namaMesin:machine,mesinArea:[lokasi],rak,minStok,tanggalDatang:tanggal,machineStocks:{[lokasi]:stok}};
+              items.unshift(item);addToHistory('in',item,stok,lokasi||'Gudang Umum','Admin Sistem','Stok Awal Sistem');added.push(item);});
+            closeModal();triggerUIUpdate();
         }
 
         // --- STREAMING_CHUNK:Transaction modals logic... ---
