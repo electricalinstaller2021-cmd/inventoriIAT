@@ -626,7 +626,7 @@
         <div class="absolute inset-0 bg-slate-900/60 backdrop-blur-sm" onclick="closeMachineDetailsModal()"></div>
         <div class="absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 w-full max-w-sm bg-white rounded-xl shadow-2xl flex flex-col z-[91]">
             <div class="px-5 py-4 border-b border-slate-200 flex justify-between items-center bg-slate-50 rounded-t-xl">
-                <h3 class="text-base font-bold text-slate-800 flex items-center gap-2"><i class="fa-solid fa-network-wired text-blue-500"></i> Alokasi Stok Mesin</h3>
+                <h3 id="machineDetailsTitle" class="text-base font-bold text-slate-800 flex items-center gap-2"><i class="fa-solid fa-network-wired text-blue-500"></i> Alokasi Stok</h3>
                 <button onclick="closeMachineDetailsModal()" class="text-slate-400 hover:text-red-500 transition-colors bg-white w-8 h-8 rounded border border-slate-200 flex items-center justify-center"><i class="fa-solid fa-xmark"></i></button>
             </div>
             <div class="p-4 overflow-y-auto max-h-[60vh]" id="machineDetailsContent"></div>
@@ -1198,12 +1198,15 @@
 
                     let mesinTags = '';
                     const areaInfo = getItemAreaInfo(item);
-                    if (currentFilterType === 'mesinArea' && currentFilterValue !== 'all') {
-                        mesinTags = `<span class="text-xs font-bold text-slate-700 bg-slate-100 border border-slate-200 px-2.5 py-1 rounded-md shadow-sm"><i class="fa-solid fa-industry text-slate-400 mr-1"></i> ${currentFilterValue}</span>`;
-                    } else {
-                        const detailArea = areaInfo.category === 'Mesin' ? `Mesin — ${areaInfo.machineName || '-'}` : areaInfo.category;
-                        mesinTags = `<span class="inline-flex items-center px-2.5 py-1 rounded-md text-xs font-bold bg-slate-50 text-slate-700 border border-slate-200">${detailArea}</span>`;
-                    }
+                    let areaLabel = currentFilterType === 'mesinArea' && currentFilterValue !== 'all'
+                        ? currentFilterValue
+                        : (areaInfo.category === 'Mesin' ? `Mesin — ${areaInfo.machineName || '-'}` : areaInfo.category);
+                    const safeAreaLabel = String(areaLabel).replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+                    mesinTags = `<button type="button" onclick="openMachineDetails(${item.id})" title="Klik untuk melihat rincian stok setiap area"
+                        class="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-bold bg-slate-50 text-blue-700 border border-slate-200 hover:bg-blue-50 hover:border-blue-300 transition-colors cursor-pointer">
+                        <i class="fa-solid fa-industry text-blue-500"></i> ${safeAreaLabel}
+                        <i class="fa-solid fa-circle-info text-[10px] text-slate-400 ml-1"></i>
+                    </button>`;
 
                     rowsHtml += `
                         <tr class="hover:bg-blue-50/50 transition-colors group">
@@ -1273,15 +1276,50 @@
 
         // --- STREAMING_CHUNK:CRUD Actions... ---
         function openMachineDetails(id) {
-            const item = items.find(i => i.id === id); if(!item) return;
-            let html = '<ul class="divide-y divide-slate-100">';
-            item.mesinArea.forEach(m => {
-                let stock = item.machineStocks[m] || 0;
-                let stockClass = stock > 0 ? 'bg-emerald-100 text-emerald-700' : 'bg-red-100 text-red-700';
-                html += `<li class="py-3 flex justify-between items-center"><span class="text-sm font-medium text-slate-700"><i class="fa-solid fa-industry text-slate-400 mr-2"></i> ${m}</span><span class="px-2.5 py-1 rounded-md text-xs font-bold ${stockClass}">${stock} Pcs</span></li>`;
-            });
-            html += '</ul>';
-            document.getElementById('machineDetailsContent').innerHTML = html; document.getElementById('machineDetailsModal').classList.remove('hidden');
+            const item = items.find(i => i.id === id);
+            if (!item) return;
+
+            // Gabungkan daftar area dan key machineStocks agar alokasi lama/tambahan tetap terlihat.
+            const areaList = [...new Set([
+                ...(Array.isArray(item.mesinArea) ? item.mesinArea : []),
+                ...Object.keys(item.machineStocks || {})
+            ].map(x => String(x || '').trim()).filter(Boolean))];
+
+            // Data lama yang hanya memiliki kategori kebutuhan tetap ditampilkan.
+            if (!areaList.length) {
+                const info = getItemAreaInfo(item);
+                areaList.push(info.category === 'Mesin' ? (info.machineName || 'Mesin') : info.category);
+            }
+
+            const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, ch => ({
+                '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'
+            }[ch]));
+
+            const rows = areaList.map(area => {
+                const stock = Number((item.machineStocks || {})[area] || 0);
+                const stockClass = stock > 0
+                    ? 'bg-emerald-100 text-emerald-700'
+                    : 'bg-red-100 text-red-700';
+                return `<li class="py-3 flex justify-between items-center gap-3">
+                    <span class="text-sm font-medium text-slate-700 min-w-0">
+                        <i class="fa-solid fa-industry text-slate-400 mr-2"></i>${escapeHtml(area)}
+                    </span>
+                    <span class="px-2.5 py-1 rounded-md text-xs font-bold whitespace-nowrap ${stockClass}">${stock} Pcs</span>
+                </li>`;
+            }).join('');
+
+            const total = areaList.reduce((sum, area) => sum + Number((item.machineStocks || {})[area] || 0), 0);
+            const title = document.getElementById('machineDetailsTitle');
+            if (title) title.textContent = `Alokasi Stok — ${item.kode}`;
+            document.getElementById('machineDetailsContent').innerHTML = `
+                <div class="mb-3 rounded-lg bg-blue-50 border border-blue-100 p-3">
+                    <p class="text-xs text-blue-600 font-semibold">TOTAL STOK SEMUA AREA</p>
+                    <p class="text-2xl font-black text-blue-800">${total} <span class="text-sm font-semibold">Pcs</span></p>
+                    <p class="text-xs text-slate-500 mt-1">${escapeHtml(item.maker)} — ${escapeHtml(item.tipe)}</p>
+                </div>
+                <p class="text-xs font-bold uppercase tracking-wide text-slate-400 mb-1">Rincian per kebutuhan / area</p>
+                <ul class="divide-y divide-slate-100">${rows}</ul>`;
+            document.getElementById('machineDetailsModal').classList.remove('hidden');
         }
         function closeMachineDetailsModal() { document.getElementById('machineDetailsModal').classList.add('hidden'); }
 
@@ -1709,6 +1747,17 @@
             if (Array.from(machines).includes(currentVal)) sel.value = currentVal;
         }
 
+        // Mengubah tanggal dan jam riwayat menjadi timestamp agar urutan selalu terbaru.
+        function getHistoryTimestamp(h) {
+            const date = String(h.dateStr || '').slice(0, 10);
+            const timeMatch = String(h.time || '').match(/(\d{1,2})[.:](\d{2})(?::(\d{2}))?\s*$/);
+            const time = timeMatch
+                ? `${String(timeMatch[1]).padStart(2, '0')}:${timeMatch[2]}:${timeMatch[3] || '00'}`
+                : '00:00:00';
+            const stamp = new Date(`${date}T${time}`).getTime();
+            return Number.isFinite(stamp) ? stamp : 0;
+        }
+
         function renderHistory() {
             const hBody = document.getElementById('historyBody'); hBody.innerHTML = '';
             const period = document.getElementById('historyPeriodFilter').value; const mesinFilter = document.getElementById('historyMachineFilter').value; const q = document.getElementById('historySearchInput').value.toLowerCase();
@@ -1736,17 +1785,26 @@
                 }
                 if(!matchMesin) return false;
 
-                if (q) return h.kode.toLowerCase().includes(q) || h.maker.toLowerCase().includes(q) || h.tipe.toLowerCase().includes(q) || h.mesin.toLowerCase().includes(q);
+                if (q) {
+                    const searchable = [h.kode, h.maker, h.tipe, h.mesin, h.pic, h.ket, h.source]
+                        .map(v => String(v || '').toLowerCase()).join(' ');
+                    return searchable.includes(q);
+                }
                 return true;
             });
 
+            // Urutkan hasil filter dari transaksi paling baru ke paling lama.
+            filtered.sort((a, b) => getHistoryTimestamp(b) - getHistoryTimestamp(a));
             window.currentFilteredHistory = filtered;
             if(filtered.length === 0) { hBody.innerHTML = `<tr><td colspan="7" class="px-6 py-12 text-center text-slate-400 italic">Belum ada riwayat transaksi yang sesuai filter.</td></tr>`; return; }
 
             let hHtml = '';
             filtered.forEach(h => {
                 let badge, qtyHtml;
-                if (h.type === 'in') { 
+                if (h.source === 'import') {
+                    badge = '<span class="inline-flex items-center gap-1.5 text-[10px] font-bold text-indigo-700 bg-indigo-100 px-2 py-1 rounded border border-indigo-200 shadow-sm"><i class="fa-solid fa-file-import"></i> IMPORT</span>';
+                    qtyHtml = `<span class="text-indigo-600 font-black text-base">${Number(h.qty) || 0}</span>`;
+                } else if (h.type === 'in') { 
                     badge = '<span class="inline-flex items-center gap-1.5 text-[10px] font-bold text-emerald-700 bg-emerald-100 px-2 py-1 rounded border border-emerald-200 shadow-sm"><i class="fa-solid fa-arrow-turn-down"></i> MASUK</span>';
                     qtyHtml = `<span class="text-emerald-600 font-black text-base">+${h.qty}</span>`;
                 } else if (h.type === 'pinjam') {
@@ -1819,7 +1877,9 @@
                         </tr></thead><tbody>`;
 
             dataToExport.forEach(h => {
-                let typeColor = h.type === 'in' ? '#16a34a' : (h.type === 'pinjam' ? '#d97706' : '#dc2626'); let typeText = h.type === 'in' ? 'MASUK' : (h.type === 'pinjam' ? 'PINJAM' : 'KELUAR'); let qtySign = h.type === 'in' ? '+' : (h.type === 'pinjam' ? 'Pinjam ' : '-');
+                let typeColor = h.source === 'import' ? '#4f46e5' : (h.type === 'in' ? '#16a34a' : (h.type === 'pinjam' ? '#d97706' : '#dc2626'));
+                let typeText = h.source === 'import' ? 'IMPORT' : (h.type === 'in' ? 'MASUK' : (h.type === 'pinjam' ? 'PINJAM' : 'KELUAR'));
+                let qtySign = h.source === 'import' ? '' : (h.type === 'in' ? '+' : (h.type === 'pinjam' ? 'Pinjam ' : '-'));
                 tableHTML += `<tr><td style="mso-number-format:'\@';">${h.time}</td><td style="color: ${typeColor}; font-weight: bold;">${typeText}</td><td style="mso-number-format:'\@';">${h.kode}</td><td>${h.maker} - ${h.tipe}</td><td align="center" style="color: ${typeColor}; font-weight: bold;">${qtySign}${h.qty}</td><td>${h.mesin}</td><td>[${h.pic || 'Sistem'}] ${h.ket}</td></tr>`;
             });
             tableHTML += `</tbody></table></body></html>`;
@@ -2483,16 +2543,40 @@
             if (!importParsedItems.length) return;
             const mode = (document.querySelector('input[name="importMode"]:checked') || {}).value || 'merge';
             let nextId = items.reduce((mx, i) => Math.max(mx, Number(i.id) || 0), 0) + 1;
+            // Simpan klasifikasi perubahan sebelum data inventaris dimutasi.
+            const importChangeDetails = {};
 
             if (mode === 'replace') {
                 // Kode dibuat ulang otomatis dari awal oleh sistem
-                importParsedItems.forEach(i => { i.kode = ''; });
+                importParsedItems.forEach(i => {
+                    i.kode = '';
+                    const total = Object.values(i.machineStocks || {}).reduce((a, b) => a + (Number(b) || 0), 0);
+                    importChangeDetails[_importIdentity(i.maker, i.tipe)] = {
+                        action: 'DITAMBAHKAN (GANTI SEMUA)',
+                        detail: `Barang dimasukkan kembali melalui mode Ganti Semua`
+                    };
+                });
                 generateAutoKodes(importParsedItems, []);
                 items = importParsedItems.map(i => ({ id: nextId++, ...i }));
             } else {
                 importParsedItems.forEach(src => {
-                    const exist = items.find(i => _importIdentity(i.maker, i.tipe) === _importIdentity(src.maker, src.tipe));
+                    const identity = _importIdentity(src.maker, src.tipe);
+                    const exist = items.find(i => _importIdentity(i.maker, i.tipe) === identity);
                     if (exist) {
+                        const oldStocks = exist.machineStocks || {};
+                        const oldMachines = exist.mesinArea || Object.keys(oldStocks);
+                        const newMachines = (src.mesinArea || []).filter(m => !oldMachines.includes(m));
+                        const updatedMachines = (src.mesinArea || []).filter(m =>
+                            oldMachines.includes(m) && Number(oldStocks[m] || 0) !== Number((src.machineStocks || {})[m] || 0)
+                        );
+                        const changeParts = [];
+                        if (newMachines.length) changeParts.push(`MESIN BARU: ${newMachines.join(', ')}`);
+                        if (updatedMachines.length) changeParts.push(`UPDATE STOK MESIN: ${updatedMachines.map(m => `${m} (${oldStocks[m] || 0} → ${(src.machineStocks || {})[m] || 0})`).join(', ')}`);
+                        if (!changeParts.length) changeParts.push('UPDATE DATA BARANG / STOK');
+                        importChangeDetails[identity] = {
+                            action: newMachines.length ? 'UPDATE + TAMBAH MESIN' : 'UPDATE',
+                            detail: changeParts.join(' | ')
+                        };
                         exist.maker = src.maker || exist.maker;
                         exist.tipe = src.tipe || exist.tipe;
                         exist.jenis = src.jenis || exist.jenis;
@@ -2506,24 +2590,51 @@
                             exist.machineStocks[m] = src.machineStocks[m] || 0;
                         });
                     } else {
+                        importChangeDetails[identity] = {
+                            action: 'BARANG BARU',
+                            detail: `Barang baru ditambahkan${(src.mesinArea || []).length ? ` | MESIN: ${src.mesinArea.join(', ')}` : ''}`
+                        };
                         items.push({ id: nextId++, ...src });
                     }
                 });
             }
 
             const stamp = new Date();
-            history.unshift({
-                type: 'in',
-                kode: 'IMPORT',
-                maker: 'Sistem',
-                tipe: `Import data (${mode === 'replace' ? 'Ganti Semua' : 'Gabung/Update'}) - ${importParsedItems.length} barang`,
-                qty: importParsedItems.length,
-                date: stamp.toISOString().split('T')[0],
-                time: stamp.toTimeString().slice(0,5),
-                user: 'Import Excel',
-                mesin: 'Import File',
-                note: 'Data masuk dari file Excel/CSV'
+            const importDate = stamp.toISOString().split('T')[0];
+            const importTime = stamp.toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' }) + ' ' +
+                stamp.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+            const importModeLabel = mode === 'replace' ? 'Ganti Semua' : 'Gabung/Update';
+
+            // Satu baris histori untuk setiap barang yang diproses dari file.
+            // Field mengikuti format riwayat transaksi agar filter tanggal dan sinkronisasi bekerja.
+            importParsedItems.forEach(src => {
+                const importedItem = items.find(i =>
+                    _importIdentity(i.maker, i.tipe) === _importIdentity(src.maker, src.tipe)
+                );
+                if (!importedItem) return;
+                const importedQty = Object.values(src.machineStocks || {})
+                    .reduce((total, value) => total + (Number(value) || 0), 0);
+                const change = importChangeDetails[_importIdentity(src.maker, src.tipe)] || {
+                    action: 'DIPROSES',
+                    detail: 'Perubahan data diproses dari file Import'
+                };
+                history.unshift({
+                    type: 'in',
+                    source: 'import',
+                    kode: importedItem.kode || src.kode || '-',
+                    maker: importedItem.maker || src.maker || '-',
+                    tipe: importedItem.tipe || src.tipe || '-',
+                    qty: importedQty,
+                    mesin: 'Import File',
+                    pic: 'Import Excel',
+                    ket: `IMPORT ${importModeLabel} | ${change.action} | ${change.detail} | JENIS: ${src.jenis || '-'}`,
+                    dateStr: importDate,
+                    time: importTime,
+                    rawSource: null,
+                    rawDest: null
+                });
             });
+            updateHistoryMachineDropdown();
 
             closeImportModal();
             showToast(`${importParsedItems.length} barang berhasil diimport. Menyinkronkan ke Google Sheet...`, 'success');
