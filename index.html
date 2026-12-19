@@ -2151,9 +2151,14 @@
                 const currentById = new Map((items||[]).map(x=>[String(x.id),x]));
                 const changedItems = (items||[]).filter(x => !baseById.has(String(x.id)) || JSON.stringify(x)!==JSON.stringify(baseById.get(String(x.id))));
                 const deletedIds = (base.items||[]).filter(x=>!currentById.has(String(x.id))).map(x=>x.id);
-                // Riwayat umumnya ditambahkan di depan array; kirim hanya entri baru sejak snapshot.
+                // Ambil entri riwayat baru berdasarkan jumlah kemunculan tiap record,
+                // bukan posisi array. Ini aman untuk import yang memakai unshift()
+                // dan juga untuk record kembar (barang sama diimpor lebih dari sekali).
                 const oldHistory=(base.history||[]); const newHistory=(history||[]);
-                let historyAppend=[]; if(newHistory.length>=oldHistory.length){const prefix=newHistory.slice(oldHistory.length);const tail=newHistory.slice(0,oldHistory.length);if(JSON.stringify(tail)===JSON.stringify(oldHistory))historyAppend=prefix;else historyAppend=newHistory.filter(x=>!oldHistory.some(y=>JSON.stringify(y)===JSON.stringify(x)));}else historyAppend=newHistory.filter(x=>!oldHistory.some(y=>JSON.stringify(y)===JSON.stringify(x)));
+                const oldCounts=new Map();
+                oldHistory.forEach(h=>{const k=JSON.stringify(h);oldCounts.set(k,(oldCounts.get(k)||0)+1);});
+                const historyAppend=[];
+                newHistory.forEach(h=>{const k=JSON.stringify(h);const n=oldCounts.get(k)||0;if(n>0)oldCounts.set(k,n-1);else historyAppend.push(h);});
                 const baseLoans=new Map((base.borrowedRecords||[]).map(x=>[String(x.id),x]));
                 const borrowedUpsert=(borrowedRecords||[]).filter(x=>!baseLoans.has(String(x.id))||JSON.stringify(x)!==JSON.stringify(baseLoans.get(String(x.id))));
                 const payload={action:'saveIncremental',requestId:(window.crypto&&crypto.randomUUID?crypto.randomUUID():'req-'+Date.now()+'-'+Math.random().toString(36).slice(2)),items:changedItems,deletedIds,historyAppend,borrowedUpsert};
@@ -2634,11 +2639,19 @@
                     rawDest: null
                 });
             });
+            // Tandai perubahan secara eksplisit. Import mengubah array items dan
+            // history secara langsung (tidak melalui addToHistory), sehingga wajib
+            // menaikkan versi lokal agar sinkronisasi incremental mengirim keduanya.
             updateHistoryMachineDropdown();
+            localEditVersion++;
+            localDirty = true;
 
             closeImportModal();
-            showToast(`${importParsedItems.length} barang berhasil diimport. Menyinkronkan ke Google Sheet...`, 'success');
+            showToast(`${importParsedItems.length} barang berhasil diimport. Menyinkronkan data dan riwayat ke Google Sheet...`, 'success');
             if (typeof refreshAllUI === 'function') refreshAllUI(); else triggerUIUpdate();
+
+            // Paksa kirim setelah status dirty disetel. Riwayat import yang baru
+            // berada di depan array akan terdeteksi oleh perbandingan snapshot.
             syncToCloud(true);
         }
     </script>
